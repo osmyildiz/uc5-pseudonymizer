@@ -1,0 +1,61 @@
+name: release
+# Runs only when a version tag (v1.2.3) is pushed. It tests the tool, packs the files into one zip, and asks
+# GitHub to sign a build attestation: a record, kept by GitHub, that this zip was made by this workflow from this
+# repository at this commit. Anyone can check it with:  gh attestation verify <zip> --repo <owner>/uc5-pseudonymizer
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the release
+      id-token: write       # sign the attestation
+      attestations: write   # store the attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check that the tag matches the tool's version
+        run: |
+          v=$(python uc5_pseudonymize.py --version | awk '{print $NF}')
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, tool $v"; exit 1; }
+      - name: Pack
+        run: |
+          name="uc5-pseudonymizer-$GITHUB_REF_NAME"
+          mkdir -p "dist/$name"
+          cp uc5_pseudonymize.py uc5_check.py README.md LICENSE "dist/$name/"
+          (cd dist && TZ=UTC find "$name" -exec touch -d "@0" {} + && zip -X -r "$name.zip" "$name")
+          (cd dist && sha256sum "$name.zip" "$name"/uc5_pseudonymize.py "$name"/uc5_check.py > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/uc5-pseudonymizer-*/uc5_pseudonymize.py
+            dist/uc5-pseudonymizer-*/uc5_check.py
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" dist/attestation.jsonl
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt dist/attestation.jsonl \
+            --title "$GITHUB_REF_NAME" --notes "See README.md: run it with no network, then check the output and this file's attestation."
