@@ -75,8 +75,8 @@ py uc5_check.py out\mydata_pseudonymized.csv
 Windows Sandbox (Windows Pro or Enterprise) can do the same with networking disabled in its `.wsb` file. That is
 not tested yet.
 
-Without a container, you can read the tool and run it directly with Python 3.9 or later (the tests run on
-Linux, Windows and macOS with 3.9, 3.12 and 3.13): `python3 uc5_pseudonymize.py propose mydata.csv --out out`.
+Without a container, you can read the tool and run it directly with Python 3.10 or later (the tests run on
+Linux, Windows and macOS with 3.10, 3.12 and 3.13): `python3 uc5_pseudonymize.py propose mydata.csv --out out`.
 
 ## Check the output yourself
 
