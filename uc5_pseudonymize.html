@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- No network: this policy forbids every connection (requests, sockets, images, fonts, forms). The page only
+     reads the files you choose and saves the files you download. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UC5 pseudonymizer</title>
+<style>
+  :root { --ink:#1d2433; --mute:#5b6478; --line:#d9dee8; --ok:#11783e; --bad:#b42318; --acc:#1f5fd1; --bg:#f6f7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .lead { color: var(--mute); margin: 0 0 18px; }
+  .safe { background:#e8f5ec; border:1px solid #b7dfc4; border-radius:10px; padding:10px 14px; margin-bottom:18px; }
+  .step { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
+  .step.off { opacity:.45; pointer-events:none; }
+  .step h2 { font-size: 19px; margin: 0 0 8px; display:flex; gap:10px; align-items:center; }
+  .num { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--acc); color:#fff; font-size:16px; }
+  .done .num { background: var(--ok); }
+  button, .filebtn { font:inherit; border:0; border-radius:8px; padding:10px 16px; background:var(--acc); color:#fff; cursor:pointer; display:inline-block; }
+  button.alt, .filebtn.alt { background:#e9eefb; color:var(--acc); }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=file] { display:none; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .msg { margin-top:10px; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; white-space: pre-wrap; }
+  .warn { background:#fff4dc; border:1px solid #f0c36d; border-radius:8px; padding:8px 12px; margin-top:10px; }
+  table { border-collapse: collapse; width:100%; margin-top:8px; font-size:15px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { color: var(--mute); font-weight:600; }
+  td.ex { color: var(--mute); font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; word-break: break-all; }
+  select { font:inherit; padding:4px 6px; border-radius:6px; border:1px solid var(--line); }
+  .legend { color:var(--mute); font-size:14px; margin: 6px 0 0; }
+  footer { color: var(--mute); font-size: 13px; margin-top: 26px; }
+  code { background:#eef1f7; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UC5 pseudonymizer</h1>
+  <p class="lead">Replace IP addresses, MAC addresses, e-mail addresses and other identifiers in a CSV table with codes, on this computer, before you upload the table to UC5.</p>
+  <div class="safe">🔒 <b>Your file never leaves this computer.</b> This page works with no internet: you may turn Wi-Fi off now. Its first lines forbid every network connection.</div>
+
+  <section class="step" id="s1">
+    <h2><span class="num">1</span> Your key</h2>
+    <p>The key turns each address into the same code every time. Use the same key for every file. <b>Keep it; never upload it.</b></p>
+    <div class="row">
+      <label class="filebtn">I have a key file<input type="file" id="keyfile"></label>
+      <button class="alt" id="newkey">This is my first time: make a key</button>
+    </div>
+    <div class="msg" id="keymsg"></div>
+  </section>
+
+  <section class="step off" id="s2">
+    <h2><span class="num">2</span> Your table</h2>
+    <p>Choose the CSV file to pseudonymize (the first row must be the column names).</p>
+    <label class="filebtn">Choose a CSV file<input type="file" id="csvfile" accept=".csv,text/csv"></label>
+    <div class="msg" id="csvmsg"></div>
+  </section>
+
+  <section class="step off" id="s3">
+    <h2><span class="num">3</span> Check what happens to each column</h2>
+    <p>The page suggests an action for every column. Read the examples and change any action you disagree with.</p>
+    <p class="legend"><b>token</b>: replace with a code &nbsp;·&nbsp; <b>drop</b>: remove the column &nbsp;·&nbsp; <b>shift</b>: move dates by your key's fixed number of days &nbsp;·&nbsp; <b>keep</b>: copy as it is</p>
+    <table><thead><tr><th>Column</th><th>Action</th><th>Why</th><th>Examples from your file</th></tr></thead><tbody id="plan"></tbody></table>
+  </section>
+
+  <section class="step off" id="s4">
+    <h2><span class="num">4</span> Pseudonymize and save</h2>
+    <button id="run">Pseudonymize</button>
+    <div class="msg" id="runmsg"></div>
+    <div class="row" id="saves" style="margin-top:10px; display:none">
+      <button id="savecsv">⬇ Save the pseudonymized table</button>
+      <button class="alt" id="saverep">⬇ Save the report</button>
+    </div>
+    <p class="legend" id="next" style="display:none">Upload only <b>…_pseudonymized.csv</b> to UC5. Never upload your original file or <b>pseudonym.uc5key</b>. Keep the report next to the table: its <code>output_sha256</code> line lets you or a reviewer check that the uploaded table is this one.</p>
+  </section>
+
+  <footer>UC5 pseudonymizer page <span id="ver"></span>. For the same key it gives the same table as the command-line tool <code>uc5_pseudonymize.py</code> of the same version. Pseudonymized is not anonymized: the output can still be personal data under GDPR.</footer>
+</main>
+
+<script id="core">
+"use strict";
+// The pseudonymizer itself: a line-for-line port of uc5_pseudonymize.py. No network, no storage.
+const UC5 = (() => {
+  const VERSION = "0.3.0";
+  const enc = new TextEncoder();
+
+  // ---------- SHA-256 and HMAC (plain code, so the page needs no browser crypto API but random numbers) ----------
+  const K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,
+    0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,
+    0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,
+    0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,
+    0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+    0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  const ror = (x, n) => (x >>> n) | (x << (32 - n));
+  function sha256(m) {
+    const l = m.length, n = ((l + 9 + 63) >> 6) << 6, p = new Uint8Array(n);
+    p.set(m); p[l] = 0x80;
+    const dv = new DataView(p.buffer);
+    dv.setUint32(n - 8, Math.floor(l / 0x20000000)); dv.setUint32(n - 4, (l * 8) >>> 0);
+    const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const W = new Uint32Array(64);
+    for (let o = 0; o < n; o += 64) {
+      for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = W[i - 15], b = W[i - 2];
+        W[i] = W[i - 16] + (ror(a, 7) ^ ror(a, 18) ^ (a >>> 3)) + W[i - 7] + (ror(b, 17) ^ ror(b, 19) ^ (b >>> 10));
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) >>> 0;
+        const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+    }
+    const out = new Uint8Array(32), ov = new DataView(out.buffer);
+    H.forEach((x, i) => ov.setUint32(i * 4, x));
+    return out;
+  }
+  function hmac(key, msg) {
+    if (key.length > 64) key = sha256(key);
+    const ik = new Uint8Array(64 + msg.length), ok = new Uint8Array(96);
+    for (let i = 0; i < 64; i++) { const k = key[i] || 0; ik[i] = k ^ 0x36; ok[i] = k ^ 0x5c; }
+    ik.set(msg, 64); ok.set(sha256(ik), 64);
+    return sha256(ok);
+  }
+  const hex = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+
+  // ---------- patterns (the same as the Python tool; Python's \d, \w, \s and \b are Unicode-wide, so spelled out) ----------
+  const D = "\\p{Nd}", W = "\\p{L}\\p{N}_";
+  const SP = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+  const OCT = `0{0,2}(?:25[0-5]|2[0-4]${D}|1?${D}?${D})`;
+  const IPV4 = `(?:${OCT}\\.){3}${OCT}`;
+  const PATTERNS = {
+    ipv4: `(?<!${D})(?<!${D}\\.)${IPV4}(?:/${D}{1,2})?(?!${D}|\\.${D}+\\.${D})`,
+    mac: "(?<![0-9A-Fa-f:\\-])[0-9A-Fa-f]{2}([:\\-])(?:[0-9A-Fa-f]{2}\\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:\\-])" +
+         "|(?<![0-9A-Fa-f.])(?=[0-9.]*[A-Fa-f])[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])",
+    email: `[${W}.+'\\-]{1,64}@[${W}\\-]{1,63}(?:\\.[${W}\\-]{1,63})+`,
+  };
+  const re = (k, f = "gu") => new RegExp(PATTERNS[k], f);
+  const BARE_MAC = /^[0-9A-Fa-f]{12}$/;
+  const NAME_HINTS = /(^|_)(ip|ips|mac|host|hostname|device|user|username|name|email|mail|victim|attacker|src|dst|source|destination|patient|mrn|serial|owner)(_|(?=\n?$))/iu;
+  const TIME_HINTS = /(^|_)(time|timestamp|ts|date|datetime|start|end|created|seen)(_|(?=\n?$))/iu;
+  const KEY_MARKER = "UC5-PSEUDONYM-KEY v1";
+  const MIN_RAW_LEN = 3;
+  const SEPARATORS = new RegExp(`[${SP},;|/()\\[\\]<>=:+\\-]+`, "gu");
+  const TOKEN = new RegExp(`(?<![${W}])(?:ip|subnet|mac|email|id)_[0-9a-f]{16}(?![${W}])`, "gu");
+  const EPOCH = new RegExp(`^-?${D}+(?:\\.${D}+)?\\n?$`, "u");
+  const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(?=\n?$|[T ])/;
+  const STRIP = new RegExp(`^[${SP}]+|[${SP}]+$`, "gu");
+  const len = s => [...s].length;  // Python counts code points
+  const foldI = s => s.replace(/[\u0130\u0131]/g, "i");  // Python's case-insensitive match treats i, I, İ and ı as one letter
+
+  // the value of one Unicode decimal digit (they come in runs of ten, starting at zero, some runs back to back),
+  // as Python's int() reads it
+  function digits(s) {
+    return s.replace(/\p{Nd}/gu, ch => {
+      let cp = ch.codePointAt(0), k = 0;
+      while (/\p{Nd}/u.test(String.fromCodePoint(cp - k - 1))) k++;
+      return String(k % 10);
+    });
+  }
+
+  // ---------- key ----------
+  function parseKey(text) {
+    const lines = text.split(/\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]/);
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    if (!lines.length || lines[0] !== KEY_MARKER) throw new Error("This file is not a UC5 key file.");
+    const kv = Object.create(null);
+    for (const x of lines.slice(1)) { const i = x.indexOf("="); if (i >= 0) kv[x.slice(0, i)] = x.slice(i + 1); }
+    const hk = kv.key || "", d = (kv.shift_days || "").trim();  // as Python's bytes.fromhex and int read them
+    if (!/^(?:[ \t\n\r\x0b\x0c]*[0-9a-fA-F]{2})*[ \t\n\r\x0b\x0c]*$/.test(hk) || !/^[+-]?\d+(?:_\d+)*$/.test(d)) throw new Error("The key file is damaged (key= or shift_days= line).");
+    const h = hk.replace(/[ \t\n\r\x0b\x0c]/g, "");
+    const key = new Uint8Array(h.length / 2);
+    for (let i = 0; i < key.length; i++) key[i] = parseInt(h.substr(i * 2, 2), 16);
+    if (key.length !== 32) throw new Error(`The key has ${key.length} bytes, expected 32.`);
+    return { key, days: parseInt(d.replace(/_/g, ""), 10) };
+  }
+  function newKey(random) {  // random(n) -> Uint8Array of n secure random bytes
+    const key = random(32);
+    let v;
+    do { const b = random(2); v = (b[0] << 8 | b[1]) & 0xfff; } while (v >= 3286);  // uniform below 3286
+    return `${KEY_MARKER}\nkey=${hex(key)}\nshift_days=${-(365 + v)}\n`;
+  }
+  const keyId = key => hex(hmac(key, enc.encode("key-id"))).slice(0, 8);
+
+  // ---------- tokens ----------
+  const token = (key, kind, value) => kind + "_" + hex(hmac(key, enc.encode(`${kind}:${value}`))).slice(0, 16);
+  function normalize(kind, raw) {
+    if (kind === "ipv4") {
+      const i = raw.indexOf("/"), addr = i < 0 ? raw : raw.slice(0, i), bits = i < 0 ? "" : raw.slice(i + 1);
+      const a = addr.split(".").map(o => String(parseInt(digits(o), 10))).join(".");
+      return bits ? ["subnet", `${a}/${parseInt(digits(bits), 10)}`] : ["ip", a];
+    }
+    if (kind === "mac") {
+      const h = raw.toLowerCase().replace(/[^0-9a-f]/g, "");
+      return ["mac", [0, 2, 4, 6, 8, 10].map(i => h.slice(i, i + 2)).join(":")];
+    }
+    return ["email", raw.toLowerCase()];
+  }
+  function tokenizeCell(key, cell, raws) {
+    const s = cell.replace(STRIP, "");
+    if (s === "") return cell;
+    if (BARE_MAC.test(s)) { raws.add(s); return token(key, ...normalize("mac", s)); }
+    let out = s;
+    for (const kind of ["email", "mac", "ipv4"]) {
+      out = out.replace(re(kind), m => { raws.add(m); return token(key, ...normalize(kind, m)); });
+    }
+    if (out !== s && out.replace(TOKEN, "").replace(SEPARATORS, "") === "") return out;
+    raws.add(s);
+    return token(key, "id", s);
+  }
+
+  // ---------- time shift ----------
+  function shiftCell(cell, days) {
+    if (cell === "") return cell;
+    if (EPOCH.test(cell)) {
+      const t = digits(cell).trim(), neg = t[0] === "-", body = neg ? t.slice(1) : t;
+      const [ip, fp = ""] = body.split(".");
+      let v = BigInt(ip + fp) * (neg ? -1n : 1n);
+      const scale = 10n ** BigInt(fp.length), av = v < 0n ? -v : v;
+      const unit = av >= 100000000n * scale && av < 10000000000n * scale ? 1n
+                 : av >= 100000000000n * scale && av < 10000000000000n * scale ? 1000n : 0n;
+      if (!unit) throw new Error(`The page cannot move the time ${JSON.stringify(cell)}: it reads only Unix times and dates like 2026-11-30 or 2026-11-30T08:15:00. Choose drop or keep for this column.`);
+      v += BigInt(days) * 86400n * unit * scale;
+      const a = (v < 0n ? -v : v).toString().padStart(fp.length + 1, "0");
+      const s = fp.length ? a.slice(0, -fp.length) + "." + a.slice(-fp.length) : a;
+      return (v < 0n ? "-" : "") + s;
+    }
+    const m = ISO_DATE.exec(cell);
+    if (!m || !isoOK(cell.endsWith("Z") ? cell.slice(0, -1) + "+00:00" : cell))
+      throw new Error(`The page cannot move the time ${JSON.stringify(cell)}: it reads only Unix times and dates like 2026-11-30 or 2026-11-30T08:15:00. Choose drop or keep for this column.`);
+    const [y, mo, d] = m[1].split("-").map(Number);
+    const t = new Date(0); t.setUTCFullYear(y, mo - 1, d + days);
+    const Y = t.getUTCFullYear();
+    if (Y < 1 || Y > 9999) throw new Error(`Cannot shift ${JSON.stringify(cell)}: the date leaves years 1 to 9999.`);
+    return `${String(Y).padStart(4, "0")}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}` + cell.slice(10);
+  }
+  // what Python's datetime.fromisoformat accepts, for the forms that occur in data (a form it accepts and this
+  // does not is refused here, which is the safe side)
+  function isoOK(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2})(?:(?::(\d{2})(?::(\d{2})(?:[.,]\d+)?)?)|(?:(\d{2})(?:(\d{2})(?:[.,]\d+)?)?))?(?:([+-])(\d{2})(?::?(\d{2})(?::?(\d{2})(?:\.\d{1,6})?)?)?)?)?$/.exec(s);
+    if (!m) return false;
+    const [y, mo, d] = [+m[1], +m[2], +m[3]];
+    if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(2000, mo, 0)).getUTCDate() + 0 ||
+        (mo === 2 && d === 29 && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)))) return false;
+    if (m[4] !== undefined && (+m[4] > 23 || +(m[5] || m[7] || 0) > 59 || +(m[6] || m[8] || 0) > 59)) return false;
+    if (m[9] && (+m[10] > 23 || +(m[11] || 0) > 59 || +(m[12] || 0) > 59)) return false;
+    return true;
+  }
+
+  // ---------- CSV, as Python's csv module reads and writes it (excel dialect) ----------
+  function parseCsv(text) {
+    if (text.includes("\0")) throw new Error("The file holds a NUL character; it is not a text CSV file.");
+    const rows = []; let row = [], f = "", st = "rec", i = 0;
+    const endRow = () => { rows.push(row); row = []; st = "rec"; };
+    while (i < text.length) {
+      const c = text[i];
+      const nl = c === "\n" || c === "\r";
+      const eat = () => { if (c === "\r" && text[i + 1] === "\n") i++; };
+      if (st === "rec" || st === "fld") {
+        if (nl) { if (st === "fld" || row.length) row.push(f); f = ""; eat(); endRow(); }
+        else if (c === '"') { st = "q"; }
+        else if (c === ",") { row.push(f); f = ""; st = "fld"; }
+        else { f += c; st = "in"; }
+      } else if (st === "in") {
+        if (nl) { row.push(f); f = ""; eat(); endRow(); }
+        else if (c === ",") { row.push(f); f = ""; st = "fld"; }
+        else f += c;
+      } else if (st === "q") {
+        if (c === '"') st = "qq"; else f += c;
+      } else {  // a quote inside a quoted field
+        if (c === '"') { f += '"'; st = "q"; }
+        else if (c === ",") { row.push(f); f = ""; st = "fld"; }
+        else if (nl) { row.push(f); f = ""; eat(); endRow(); }
+        else { f += c; st = "in"; }
+      }
+      i++;
+    }
+    if (st !== "rec") { row.push(f); rows.push(row); }
+    for (const r of rows) for (const c of r) if (c.length > 131072) throw new Error("A cell is longer than 131,072 characters (the limit of Python's csv module).");
+    return rows;
+  }
+  function writeCsv(rows) {
+    return rows.map(r => {
+      if (r.length === 1 && r[0] === "") return '""';
+      return r.map(v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(",");
+    }).join("\n") + (rows.length ? "\n" : "");
+  }
+  function readCsv(bytes) {
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch (e) { throw new Error("The file is not UTF-8 text. Save it again as 'CSV UTF-8' and try again."); }
+    const rows = parseCsv(text);
+    if (!rows.length) throw new Error("The file is empty.");
+    const header = rows[0], body = rows.slice(1);
+    if (header.length === 1 && header[0].includes(";"))
+      throw new Error("This file uses semicolons (;) between columns, not commas. In Excel choose File > Save As > 'CSV UTF-8 (Comma delimited)'; if it still writes semicolons, change the list separator to a comma in your computer's region settings.");
+    if (new Set(header).size !== header.length) throw new Error("The header has a repeated column name.");
+    const bad = []; body.forEach((r, i) => { if (r.length !== header.length) bad.push(i + 2); });
+    if (bad.length) throw new Error(`Rows with a different number of cells than the header: lines [${bad.slice(0, 10).join(", ")}]`);
+    return { header, body, text };
+  }
+
+  // ---------- propose, scan, apply ----------
+  function propose(header, body) {
+    const plan = Object.create(null);  // no prototype: a column named __proto__ is an ordinary key
+    header.forEach((name, j) => {
+      const cells = body.map(r => r[j]).filter(c => c !== "");
+      const hits = Object.create(null); for (const k in PATTERNS) { const p = re(k, "u"); hits[k] = cells.filter(c => p.test(c)).length; }
+      const longText = cells.length && cells.filter(c => len(c) > 40 || c.split(" ").length - 1 >= 3).length / cells.length > 0.2;
+      const numeric = cells.length && cells.every(c => EPOCH.test(c));
+      let act, why;
+      if (Object.values(hits).some(Boolean)) { act = "token"; why = "holds " + Object.entries(hits).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", "); }
+      else if (longText) { act = "drop"; why = "free text"; }
+      else if (TIME_HINTS.test(foldI(name))) { act = "shift"; why = "time column"; }
+      else if (NAME_HINTS.test(foldI(name)) && !numeric) { act = "token"; why = "the name suggests an identifier"; }
+      else { act = "keep"; why = "no address found, name not an identifier"; }
+      plan[name] = { action: act, why };
+    });
+    return plan;
+  }
+  const esc = s => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  function scan(text, raws) {
+    const counts = {};
+    for (const k in PATTERNS) counts[k] = [...text.matchAll(re(k))].length;
+    let left = 0;
+    const ft = foldI(text);
+    for (const r of raws) {
+      if (len(r) >= MIN_RAW_LEN && new RegExp(`(?<![A-Za-z0-9])${esc(foldI(r))}(?![A-Za-z0-9])`, "iu").test(ft)) left++;
+    }
+    counts.raw_values_left = left;
+    return counts;
+  }
+  function pyJson(o) {  // json.dumps(o, indent=2): non-ASCII written as \uXXXX
+    return JSON.stringify(o, null, 2).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  }
+  function apply(bytes, fileName, plan, keyText) {
+    const { header, body, text: inText } = readCsv(bytes);
+    const missing = header.filter(h => !Object.prototype.hasOwnProperty.call(plan, h)), unknown = Object.keys(plan).filter(h => !header.includes(h));
+    if (missing.length || unknown.length) throw new Error(`The plan does not match the header: missing ${missing}, unknown ${unknown}`);
+    const actions = Object.create(null); header.forEach(h => { actions[h] = typeof plan[h] === "object" ? plan[h].action : plan[h]; });
+    if (Object.values(actions).some(a => !["token", "drop", "shift", "keep"].includes(a))) throw new Error("Unknown action in the plan.");
+    const { key, days } = parseKey(keyText);
+    const raws = new Set(), changed = Object.create(null); header.forEach(h => { changed[h] = 0; });
+    const kept = header.map((h, j) => j).filter(j => actions[header[j]] !== "drop");
+    const rowsOut = body.map(r => kept.map(j => {
+      const h = header[j], c = r[j];
+      const v = actions[h] === "token" ? tokenizeCell(key, c, raws) : actions[h] === "shift" ? shiftCell(c, days) : c;
+      changed[h] += v !== c ? 1 : 0;
+      return v;
+    }));
+    const text = writeCsv([kept.map(j => header[j]), ...rowsOut]);
+    const rawIn = scan(inText, new Set()), left = scan(text, raws);
+    const ok = Object.values(left).every(v => v === 0);
+    const dot = fileName.lastIndexOf("."), stem = dot > 0 && fileName.slice(0, dot).replace(/^\.+/, "") ? fileName.slice(0, dot) : fileName;
+    const report = {
+      tool: "uc5_pseudonymize_page", version: VERSION,
+      key_id: keyId(key),
+      input_hmac: hex(hmac(key, bytes)),
+      rows: body.length,
+      columns: header.map(h => ({ name: h, action: actions[h], cells_changed: changed[h] })),
+      verify: { addresses_in_input: { ipv4: rawIn.ipv4, mac: rawIn.mac, email: rawIn.email }, left_in_output: left, passed: ok },
+      note: "Pseudonymized, not anonymized: the output can still be personal data under GDPR.",
+    };
+    if (!ok) {
+      const n = left.ipv4 + left.mac + left.email, r = left.raw_values_left;
+      const e = new Error(`Stopped: the result still holds ${n} address(es) and ${r} original value(s) from a token column, so nothing was made. ` +
+        "Look for a column set to keep that holds names or addresses, set it to token or drop, and press Pseudonymize again.");
+      e.report = report; throw e;
+    }
+    const out = enc.encode(text);
+    report.output_sha256 = hex(sha256(out));
+    return { csv: out, csvName: `${stem}_pseudonymized.csv`, report, reportText: pyJson(report) + "\n", reportName: `${stem}.report.json` };
+  }
+
+  return { VERSION, sha256, hmac, hex, parseKey, newKey, keyId, readCsv, propose, apply, scan, tokenizeCell, shiftCell };
+})();
+if (typeof module !== "undefined") module.exports = UC5;
+</script>
+
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  $("ver").textContent = UC5.VERSION;
+  let keyText = null, file = null, plan = null, result = null;
+  const random = n => crypto.getRandomValues(new Uint8Array(n));
+  const say = (el, cls, text) => { el.innerHTML = ""; const p = document.createElement("div"); p.className = cls; p.textContent = text; el.appendChild(p); return p; };
+  function save(name, data, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function open(n) { for (let i = 1; i <= 4; i++) $("s" + i).classList.toggle("off", i > n); }
+  function useKey(text) {
+    const { key } = UC5.parseKey(text);
+    keyText = text;
+    $("s1").classList.add("done");
+    say($("keymsg"), "ok", `Key ready (key id ${UC5.keyId(key)}).`);
+    open(file ? 4 : 2);
+  }
+  $("keyfile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { useKey(new TextDecoder("utf-8", { ignoreBOM: true }).decode(await f.arrayBuffer())); } catch (err) { say($("keymsg"), "bad", err.message); }
+    e.target.value = "";
+  };
+  $("newkey").onclick = () => {
+    if (keyText && !confirm("You already have a key on this page. Make a different one? Codes made with it will not match the old ones.")) return;
+    keyText = null; $("s1").classList.remove("done"); open(1);
+    save("pseudonym.uc5key", UC5.newKey(random), "text/plain");
+    const p = say($("keymsg"), "ok", "A new key was made and your browser is saving it as pseudonym.uc5key (usually in Downloads).");
+    const w = document.createElement("div"); w.className = "warn";
+    w.innerHTML = "<b>Now:</b> make a folder named <b>UC5-key</b> (for example in Documents), move <b>pseudonym.uc5key</b> into it, " +
+      "then press <b>I have a key file</b> above and choose it there. This makes sure the key is saved before you use it. " +
+      "Keep that folder; never upload the key. Without it, the same device gets a different code next time.";
+    p.after(w);
+  };
+  $("csvfile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    e.target.value = "";
+    result = null; $("saves").style.display = "none"; $("next").style.display = "none"; $("runmsg").innerHTML = "";
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const { header, body } = UC5.readCsv(bytes);
+      file = { name: f.name, bytes };
+      plan = UC5.propose(header, body);
+      say($("csvmsg"), "ok", `${f.name}: ${body.length} rows, ${header.length} columns.`);
+      $("s2").classList.add("done");
+      const tb = $("plan"); tb.innerHTML = "";
+      header.forEach((h, j) => {
+        const tr = document.createElement("tr");
+        const td = t => { const x = document.createElement("td"); x.textContent = t; tr.appendChild(x); return x; };
+        td(h);
+        const sel = document.createElement("select");
+        for (const a of ["token", "drop", "shift", "keep"]) { const o = document.createElement("option"); o.value = o.textContent = a; sel.appendChild(o); }
+        sel.value = plan[h].action;
+        sel.onchange = () => { plan[h] = { action: sel.value, why: "changed by you" }; result = null; $("saves").style.display = "none"; $("next").style.display = "none"; $("runmsg").innerHTML = ""; };
+        const c = document.createElement("td"); c.appendChild(sel); tr.appendChild(c);
+        td(plan[h].why.replace(/(\d+) ipv4/, (_, n) => `${n} IP address${n === "1" ? "" : "es"}`)
+          .replace(/(\d+) mac/, (_, n) => `${n} MAC address${n === "1" ? "" : "es"}`)
+          .replace(/(\d+) email/, (_, n) => `${n} e-mail address${n === "1" ? "" : "es"}`)
+          .replace("the name suggests an identifier", "the column name suggests names or IDs")
+          .replace("no address found, name not an identifier", "no addresses found"));
+        const ex = [...new Set(body.map(r => r[j]).filter(v => v !== ""))].slice(0, 2).map(v => v.length > 40 ? v.slice(0, 40) + "…" : v);
+        td(ex.join("  |  ")).className = "ex";
+        tb.appendChild(tr);
+      });
+      open(keyText ? 4 : 1);
+    } catch (err) { file = null; say($("csvmsg"), "bad", err.message); open(2); }
+  };
+  $("run").onclick = async () => {
+    say($("runmsg"), "", "Working… a large file can take a minute.");
+    $("run").disabled = true;
+    await new Promise(r => setTimeout(r, 50));
+    try {
+      result = UC5.apply(file.bytes, file.name, plan, keyText);
+      const v = result.report.verify, n = v.addresses_in_input.ipv4 + v.addresses_in_input.mac + v.addresses_in_input.email;
+      say($("runmsg"), "ok", `Done: ${result.report.rows} rows. Check passed: ${n} addresses in your file, 0 left in the output.`);
+      $("s4").classList.add("done");
+      $("saves").style.display = "flex"; $("next").style.display = "block";
+    } catch (err) { result = null; say($("runmsg"), "bad", err.message); $("saves").style.display = "none"; }
+    $("run").disabled = false;
+  };
+  $("savecsv").onclick = () => save(result.csvName, result.csv, "text/csv");
+  $("saverep").onclick = () => save(result.reportName, result.reportText, "application/json");
+})();
+</script>
+</body>
+</html>

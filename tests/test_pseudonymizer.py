@@ -25,7 +25,7 @@ def run(tmp, plan_edit=None, text=SAMPLE):
     tmp = Path(tmp)
     src = tmp / "in" / "sample.csv"
     src.parent.mkdir()
-    src.write_text(text)
+    src.write_text(text, encoding="utf-8", newline="")
     header, body = P.read_csv(src)
     plan = P.propose(header, body)
     if plan_edit:
@@ -200,6 +200,87 @@ def _write(text, d=None):
     f = d / "sample.csv"
     f.write_text(text)
     return f
+
+
+NODE = __import__("shutil").which("node")
+PAGE = HERE / "uc5_pseudonymize.html"
+# Python 3.10 refuses an offset written without a colon; later versions accept it
+OFFSET = "-0500" if sys.version_info >= (3, 11) else "-05:00"
+JS_APPLY = """
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[1], "utf8");
+const m = {exports: {}}; new Function("module", html.split('<script id="core">')[1].split("</script>")[0])(m);
+const U = m.exports, bytes = new Uint8Array(fs.readFileSync(process.argv[2]));
+const {header, body} = U.readCsv(bytes), plan = U.propose(header, body), proposed = JSON.parse(JSON.stringify(plan));
+for (const k of JSON.parse(process.argv[4])) plan[k] = {action: "keep"};
+const o = U.apply(bytes, "sample.csv", plan, fs.readFileSync(process.argv[3], "utf8"));
+process.stdout.write(JSON.stringify({plan: proposed, csv: Buffer.from(o.csv).toString("utf8"), report: o.reportText}));
+"""
+
+
+class BrowserPage(unittest.TestCase):
+    """The browser page (uc5_pseudonymize.html) is a port of this tool: same plan, same output bytes, same report."""
+
+    def test_no_network_and_no_outside_code(self):
+        t = PAGE.read_text(encoding="utf-8")
+        self.assertIn("default-src 'none'", t)
+        self.assertNotIn("connect-src", t)  # so connections fall back to 'none'
+        for word in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "EventSource", "<script src", "<link", "@import",
+                     "localStorage", "indexedDB"):
+            self.assertNotIn(word, t)
+
+    @unittest.skipUnless(NODE, "node is not installed")
+    def test_same_output_as_python(self):
+        text = SAMPLE + ('PUMP3,"10.0.0.1, 10.0.0.2",aabb.ccdd.eeff,x+y@a1.b2,"say ""hi""",1700000000000.25,7\n'
+                         'İstanbul,10.0.0.1.443,AABBCCDDEEFF,ŞÜKRÜ@hastane.com.tr,"a\nb",2024-02-29 23:00:00' + OFFSET + ',8\n')
+        with tempfile.TemporaryDirectory() as t:
+            src, plan, rep = run(t, lambda p: p.__setitem__("notes", {"action": "keep"}), text)
+            js = json.loads(subprocess.run([NODE, "-e", JS_APPLY, str(PAGE), str(src), str(Path(t) / "key" / "k.uc5key"),
+                                            json.dumps(["notes"])], capture_output=True, encoding="utf-8", check=True).stdout)
+            self.assertEqual(js["plan"], P.propose(*P.read_csv(src)))
+            self.assertEqual(js["csv"], (Path(t) / "out" / "sample_pseudonymized.csv").read_bytes().decode("utf-8"))
+            py = (Path(t) / "out" / "sample.report.json").read_bytes().decode("utf-8")
+            drop = ('"tool"', '"version"', '"tool_sha256')
+            same = lambda s: [x for x in s.splitlines() if not x.strip().startswith(drop)]
+            self.assertEqual(same(js["report"]), same(py))
+            self.assertIn('"tool": "uc5_pseudonymize_page"', js["report"])
+
+    @unittest.skipUnless(NODE, "node is not installed")
+    def test_review_cases(self):
+        # found in review: a column named __proto__, Turkish dotted and dotless i, back-to-back runs of digits
+        js = r'''
+const fs = require("fs"), html = fs.readFileSync(process.argv[1], "utf8");
+const m = {exports: {}}; new Function("module", html.split('<script id="core">')[1].split("</script>")[0])(m);
+const U = m.exports, key = fs.readFileSync(process.argv[2], "utf8"), enc = new TextEncoder(), out = {};
+const run = (csv, plan) => { try { return new TextDecoder().decode(U.apply(enc.encode(csv), "t.csv", plan, key).csv); }
+                             catch (e) { return "refused"; } };
+out.proto = run("user,__proto__\nali,Ayse Yilmaz\n", {user: {action: "token"}, ["__proto__"]: {action: "token"}});
+out.turkish = run("user,note\nali,ALİ geldi\n", {user: {action: "token"}, note: {action: "keep"}});
+const {header, body} = U.readCsv(enc.encode("MAİL,maıl,x\na,b,c\n"));
+out.plan = Object.values(U.propose(header, body)).map(p => p.action);
+out.digits = run("ip\n\u{1D7D9}\u{1D7D8}.0.0.1\n10.0.0.1\n", {ip: {action: "token"}});
+process.stdout.write(JSON.stringify(out));
+'''
+        with tempfile.TemporaryDirectory() as t:
+            kf = Path(t) / "k" / "k.uc5key"
+            P.load_or_create_key(kf)
+            r = json.loads(subprocess.run([NODE, "-e", js, str(PAGE), str(kf)], capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertNotIn("Ayse", r["proto"])
+        self.assertEqual(r["turkish"], "refused")  # as in Python: the raw name is left in a kept column
+        self.assertEqual(r["plan"], ["token", "token", "keep"])
+        a, b = r["digits"].split("\n")[1:3]
+        self.assertEqual(a, b)
+
+
+def _write(text, d=None):
+    d = Path(d or tempfile.mkdtemp())
+    f = d / "sample.csv"
+    f.write_text(text)
+    return f
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 
 if __name__ == "__main__":

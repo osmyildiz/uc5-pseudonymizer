@@ -40,9 +40,9 @@ jobs:
         run: |
           name="uc5-pseudonymizer-$GITHUB_REF_NAME"
           mkdir -p "dist/$name"
-          cp uc5_pseudonymize.py uc5_check.py README.md LICENSE "dist/$name/"
+          cp uc5_pseudonymize.py uc5_pseudonymize.html uc5_check.py README.md LICENSE "dist/$name/"
           (cd dist && TZ=UTC find "$name" -exec touch -d "@0" {} + && zip -X -r "$name.zip" "$name")
-          (cd dist && sha256sum "$name.zip" "$name"/uc5_pseudonymize.py "$name"/uc5_check.py > SHA256SUMS.txt)
+          (cd dist && sha256sum "$name.zip" "$name"/uc5_pseudonymize.py "$name"/uc5_check.py "$name"/uc5_pseudonymize.html > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
       - id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -51,6 +51,7 @@ jobs:
             dist/*.zip
             dist/uc5-pseudonymizer-*/uc5_pseudonymize.py
             dist/uc5-pseudonymizer-*/uc5_check.py
+            dist/uc5-pseudonymizer-*/uc5_pseudonymize.html
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

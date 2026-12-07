@@ -4,11 +4,28 @@ The raw table stays on your machine. This tool replaces IP, MAC and e-mail addre
 choose, with keyed tokens, and writes a new file. You read the new file, check it with the separate checker, and
 only then decide whether to upload it. The tool itself never uploads anything.
 
+## The easy way: the browser page (no install)
+
+Double-click `uc5_pseudonymize.html`. It opens in your web browser; nothing is installed and no Python is needed.
+Four steps on the page: make or choose your key, choose your CSV file, check the action for each column, then save
+the pseudonymized table and its report. Tested so far in Chrome on macOS only.
+
+The page has no network permission: its first lines forbid every connection (a Content-Security-Policy with
+`default-src 'none'`), and you can turn the network off before you use it. For the same key it writes the same
+table, byte for byte, as `uc5_pseudonymize.py` of the same version (a test compares the two). Its report has the
+same fields, except that its `tool` line says `uc5_pseudonymize_page` and it has no `tool_sha256_self_reported`
+line. The key file is the same file, so you can switch between the two.
+
+The page's key: on first use it makes the key and your browser saves it, usually in Downloads. Move it into its own
+folder (for example `UC5-key` in Documents) and choose it on the page from there; the page asks for this before it
+goes on. Unlike the command-line tool, the page cannot check where you keep the key.
+
 ## Files
 
 | File | What it is |
 |---|---|
 | `uc5_pseudonymize.py` | The tool: one Python file, standard library only, no network module. |
+| `uc5_pseudonymize.html` | The same tool as a page that runs in the browser: no install, no network. |
 | `uc5_check.py` | An independent checker, about 30 lines: lists every IPv4, MAC and e-mail address in a file. |
 | `tests/test_pseudonymizer.py` | The tests (`python3 -m unittest discover -s tests`; on Windows `py -m unittest discover -s tests`). |
 | `.github/workflows/` | `test.yml` runs the tests on Linux, Windows and macOS; `release.yml` builds each release and its attestation. |
@@ -16,13 +33,13 @@ only then decide whether to upload it. The tool itself never uploads anything.
 ## Check that your copy is the one GitHub built
 
 Each release (Releases page) is built by `release.yml` on GitHub's servers, not on anyone's laptop. GitHub signs
-a build attestation: a record that the zip and the two Python files were made by that workflow, from this
+a build attestation: a record that the zip, the two Python files and the page were made by that workflow, from this
 repository, at the commit the release tag points to. Check it with the GitHub command line tool (`gh`; this
 needs a GitHub login), naming the workflow and the tag, so that an attestation from any other workflow or
 branch is refused:
 
 ```bash
-gh attestation verify uc5-pseudonymizer-v0.2.1.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 --deny-self-hosted-runners
+gh attestation verify uc5-pseudonymizer-v0.3.0.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 --deny-self-hosted-runners
 ```
 
 The signed attestation itself is also on the release page (`attestation.jsonl`), so it can be kept with the file.

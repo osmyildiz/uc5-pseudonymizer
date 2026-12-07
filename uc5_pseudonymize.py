@@ -43,7 +43,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 ALLOWED_IMPORTS = {"argparse", "csv", "decimal", "hashlib", "hmac", "io", "json", "os", "re", "secrets", "sys",
                    "datetime", "pathlib"}
 
