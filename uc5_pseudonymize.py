@@ -43,7 +43,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 ALLOWED_IMPORTS = {"argparse", "csv", "decimal", "hashlib", "hmac", "io", "json", "os", "re", "secrets", "sys",
                    "datetime", "pathlib"}
 
@@ -52,9 +52,9 @@ ALLOWED_IMPORTS = {"argparse", "csv", "decimal", "hashlib", "hmac", "io", "json"
 # Cisco form (aabb.ccdd.eeff)
 IPV4 = r"(?:0{0,2}(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}0{0,2}(?:25[0-5]|2[0-4]\d|1?\d?\d)"
 PATTERNS = {
-    "ipv4": re.compile(r"(?<!\d)(?<!\d\.)" + IPV4 + r"(?:/\d{1,2})?(?!\d)"),
+    "ipv4": re.compile(r"(?<!\d)(?<!\d\.)" + IPV4 + r"(?:/\d{1,2})?(?!\d|\.\d+\.\d)"),
     "mac": re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])"
-                      r"|(?<![0-9A-Fa-f.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])"),
+                      r"|(?<![0-9A-Fa-f.])(?=[0-9.]*[A-Fa-f])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![0-9A-Fa-f.])"),
     "email": re.compile(r"[\w.+'-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+"),
 }
 BARE_MAC = re.compile(r"^[0-9A-Fa-f]{12}$")

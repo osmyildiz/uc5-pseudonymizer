@@ -167,6 +167,13 @@ class EdgeCases(unittest.TestCase):
         for text in ("from 10.0.0.1.", "10.0.0.1.443 > x", "1.0.0.10.in-addr.arpa", "aabb.ccdd.eeff"):
             self.assertGreater(sum(P.scan(text, set()).values()), 0, text)
 
+    def test_not_addresses(self):
+        # a compact date stamp, an OID and a six-part version are not addresses (a five-part dotted number still
+        # reads as an address with a port, and a Cisco-style MAC made only of digits is not found)
+        for text in ("run_2026.1130.0815", "1.3.6.1.4.1.9", "1.2.3.4.5.6", "v1.2.3", "2026-11-30T08:15:00"):
+            self.assertEqual(sum(P.scan(text, set()).values()), 0, text)
+        self.assertGreater(sum(P.scan("010.010.010.022", set()).values()), 0)  # zero-padded address
+
     def test_raw_value_check_any_case_short(self):
         self.assertEqual(P.scan("owner SRV01_backup", {"srv01"})["raw_values_left"], 1)
         self.assertEqual(P.scan("owner bob.", {"bob"})["raw_values_left"], 1)

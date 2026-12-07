@@ -22,7 +22,7 @@ needs a GitHub login), naming the workflow and the tag, so that an attestation f
 branch is refused:
 
 ```bash
-gh attestation verify uc5-pseudonymizer-v0.2.0.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
+gh attestation verify uc5-pseudonymizer-v0.2.1.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 --deny-self-hosted-runners
 ```
 
 The signed attestation itself is also on the release page (`attestation.jsonl`), so it can be kept with the file.
@@ -103,6 +103,8 @@ No output from `grep`, and "No IPv4, MAC or e-mail address found." from the chec
   with no separator, except when such a MAC is alone in a token column's cell.
 - In the columns you keep, a name is found only if a token column held the same name, with at least 3 characters.
   Names that only appear in a kept column or in free text are not found. Drop free text.
+- A five-part dotted number (`1.2.3.4.5`) reads as an address with a port; a Cisco-style MAC made only of
+  digits (`1234.5678.9012`) is not found.
 - The checker finds address-shaped values only.
 - A time column is shifted only if it holds epoch seconds, epoch milliseconds or ISO 8601 dates; anything else
   (such as `20240101`) is refused, so you drop or keep it yourself. Python 3.9 and 3.10 also refuse some ISO
