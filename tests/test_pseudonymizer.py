@@ -246,6 +246,31 @@ class BrowserPage(unittest.TestCase):
             self.assertIn('"tool": "uc5_pseudonymize_page"', js["report"])
 
     @unittest.skipUnless(NODE, "node is not installed")
+    def test_lookup_same_as_python(self):
+        vals = ("10.10.10.21\r\n010.010.010.022\n\n AA-BB-CC-00-11-22 \nNurse.A@hospital.example\nPUMP1\n10.10.10.21\n"
+                "aabb.ccdd.eeff\n10.0.0.0/24\nİstanbul cihazı\n")
+        js = """const fs = require("fs"), html = fs.readFileSync(process.argv[1], "utf8");
+const m = {exports: {}}; new Function("module", html.split('<script id="core">')[1].split("</script>")[0])(m);
+process.stdout.write(JSON.stringify(m.exports.lookup(fs.readFileSync(process.argv[2], "utf8"), process.argv[3])));"""
+        with tempfile.TemporaryDirectory() as t:
+            run(t)  # pseudonymizes SAMPLE with the key t/key/k.uc5key
+            kf, lf = Path(t) / "key" / "k.uc5key", Path(t) / "d.txt"
+            lf.write_bytes(vals.encode("utf-8"))
+            r = subprocess.run([NODE, "-e", js, str(PAGE), str(kf), vals], capture_output=True, encoding="utf-8", check=True)
+            out = subprocess.run([sys.executable, str(HERE / "uc5_pseudonymize.py"), "lookup", str(lf), "--key", str(kf)],
+                                 capture_output=True, encoding="utf-8", check=True).stdout
+            py = [x.split(",") for x in out.splitlines()[1:]]
+            self.assertEqual(json.loads(r.stdout), py)
+            self.assertEqual(len(py), 8)  # the repeated address once, the empty line dropped
+            # the code apply writes for a cell is the code lookup gives for that value
+            row = (Path(t) / "out" / "sample_pseudonymized.csv").read_text(encoding="utf-8").splitlines()[1].split(",")
+            self.assertEqual(dict(py)["10.10.10.21"], row[1])
+            nokey = subprocess.run([sys.executable, str(HERE / "uc5_pseudonymize.py"), "lookup", str(lf), "--key",
+                                    str(Path(t) / "none.uc5key")], capture_output=True, encoding="utf-8")
+            self.assertNotEqual(nokey.returncode, 0)
+            self.assertFalse((Path(t) / "none.uc5key").exists())  # lookup never makes a key
+
+    @unittest.skipUnless(NODE, "node is not installed")
     def test_review_cases(self):
         # found in review: a column named __proto__, Turkish dotted and dotless i, back-to-back runs of digits
         js = r'''

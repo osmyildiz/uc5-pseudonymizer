@@ -11,6 +11,12 @@ Two steps:
     (read the plan; change any column's action: token, drop, shift or keep)
     python3 uc5_pseudonymize.py apply    data.csv --plan OUTDIR/data.plan.json --out OUTDIR [--key KEYFILE]
 
+Find the device behind a code (only the key's owner can):
+    python3 uc5_pseudonymize.py lookup   devices.txt [--find CODE] [--key KEYFILE]
+    devices.txt holds one value per line (an IP, MAC or e-mail address, or a host name). Each value gets the code
+    a token column would give it; with --find, only the value whose code it is. A code cannot be turned back
+    into its value: the owner makes the codes of the values they know and compares.
+
 Actions:
     token  every IPv4 address or subnet, MAC and e-mail address in a cell becomes a token; a cell with none of
            these becomes one token as a whole (a host name, a user id)
@@ -43,7 +49,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 ALLOWED_IMPORTS = {"argparse", "csv", "decimal", "hashlib", "hmac", "io", "json", "os", "re", "secrets", "sys",
                    "datetime", "pathlib"}
 
@@ -117,6 +123,18 @@ def load_or_create_key(path):
     if len(key) != 32:
         raise SystemExit(f"{path}: the key has {len(key)} bytes, expected 32")
     return key, days
+
+
+def load_key(path):
+    """The key of an existing key file; never makes a new one (a new key could not match any earlier code)."""
+    if not Path(path).is_file():
+        raise SystemExit(f"no key file at {path}: give the key that made the codes with --key")
+    return load_or_create_key(path)
+
+
+def lookup(key, values):
+    """[(value, code)]: the code a token column gives each value, as apply would write it."""
+    return [(v, tokenize_cell(key, v, set())) for v in values]
 
 
 def key_id(key):
@@ -322,7 +340,25 @@ def main(argv=None):
     p2.add_argument("--plan", required=True)
     p2.add_argument("--out", required=True)
     p2.add_argument("--key", default=str(default_key_path()))
+    p3 = sp.add_parser("lookup", help="the code of each value in a list (find the device behind a code)")
+    p3.add_argument("values", help="a text file, one value per line")
+    p3.add_argument("--find", help="show only the value whose code this is")
+    p3.add_argument("--key", default=str(default_key_path()))
     a = ap.parse_args(argv)
+    if a.cmd == "lookup":
+        key, _ = load_key(a.key)
+        lines = Path(a.values).read_text(encoding="utf-8-sig").splitlines()
+        vals = list(dict.fromkeys(x.strip() for x in lines if x.strip()))
+        rows = [r for r in lookup(key, vals) if not a.find or r[1] == a.find.strip()]
+        if a.find and not rows:
+            raise SystemExit(f"{a.find} is not the code of any value in {a.values} with key {key_id(key)}")
+        out = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="", write_through=True)  # Windows: not cp1252
+        w = csv.writer(out, lineterminator="\n")
+        w.writerow(["value", "code"])
+        w.writerows(rows)
+        out.detach()
+        print("This list links codes to your devices: keep it with your key; never upload it.", file=sys.stderr)
+        return
     if a.cmd == "propose":
         header, body = read_csv(a.csv)
         plan = propose(header, body)

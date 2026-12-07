@@ -39,7 +39,7 @@ needs a GitHub login), naming the workflow and the tag, so that an attestation f
 branch is refused:
 
 ```bash
-gh attestation verify uc5-pseudonymizer-v0.3.0.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 --deny-self-hosted-runners
+gh attestation verify uc5-pseudonymizer-v0.3.1.zip --repo osmyildiz/uc5-pseudonymizer --signer-workflow osmyildiz/uc5-pseudonymizer/.github/workflows/release.yml --source-ref refs/tags/v0.3.1 --deny-self-hosted-runners
 ```
 
 The signed attestation itself is also on the release page (`attestation.jsonl`), so it can be kept with the file.
@@ -110,6 +110,21 @@ No output from `grep`, and "No IPv4, MAC or e-mail address found." from the chec
 - Use the same key for all your files, so one device keeps one token.
 - On Windows the key file is private through your user profile's access list, not through file modes.
 - Keep the key; never upload it. With it, you can re-identify your tokens. Without it, nobody can, including us.
+
+## Find the device behind a code
+
+A code cannot be turned back into an address. With the key, you make the codes of the addresses you know and
+compare. Put your devices' addresses in a text file, one per line, then:
+
+```bash
+python3 uc5_pseudonymize.py lookup my_devices.txt                          # value,code for each line
+python3 uc5_pseudonymize.py lookup my_devices.txt --find ip_8972b46f3e7eb6f1  # which line gives this code
+```
+
+On the page: choose your key, then use "Find the device behind a code" (paste the list or choose the file) and save
+the result as `device_codes.csv`. Both give the code a token column gets in `apply`. Lookup never makes a key: a
+new key could not match any earlier code. The list links codes to your devices: keep it with your key and never
+upload it.
 
 ## Limits
 

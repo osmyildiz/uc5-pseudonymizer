@@ -80,6 +80,22 @@
     <p class="legend" id="next" style="display:none">Upload only <b>…_pseudonymized.csv</b> to UC5. Never upload your original file or <b>pseudonym.uc5key</b>. Keep the report next to the table: its <code>output_sha256</code> line lets you or a reviewer check that the uploaded table is this one.</p>
   </section>
 
+  <section class="step off" id="s5">
+    <h2><span class="num">?</span> Find the device behind a code</h2>
+    <p>UC5 reports name devices by their codes (for example <code>ip_4f23e55695b3aa8f</code>). A code cannot be turned back
+      into an address. With your key you can make the codes of the addresses you know and compare. Paste your device
+      list below, one value per line (IP, MAC or e-mail address, or a host name), or choose a text file.</p>
+    <textarea id="vals" rows="5" style="width:100%;font:14px ui-monospace,Menlo,Consolas,monospace" placeholder="192.0.2.10&#10;00:00:5e:00:53:01&#10;PUMP1"></textarea>
+    <div class="row" style="margin-top:8px">
+      <label class="filebtn alt">Choose a list file<input type="file" id="valfile" accept=".txt,.csv,text/plain"></label>
+      <input id="find" placeholder="Code to find (optional)" style="font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;min-width:260px">
+      <button id="look">Show the codes</button>
+      <button class="alt" id="savelook" style="display:none">⬇ Save as CSV</button>
+    </div>
+    <div class="msg" id="lookmsg"></div>
+    <table id="looktab" style="display:none"><thead><tr><th>Value</th><th>Code</th></tr></thead><tbody></tbody></table>
+  </section>
+
   <footer>UC5 pseudonymizer page <span id="ver"></span>. For the same key it gives the same table as the command-line tool <code>uc5_pseudonymize.py</code> of the same version. Pseudonymized is not anonymized: the output can still be personal data under GDPR.</footer>
 </main>
 
@@ -87,7 +103,7 @@
 "use strict";
 // The pseudonymizer itself: a line-for-line port of uc5_pseudonymize.py. No network, no storage.
 const UC5 = (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   const enc = new TextEncoder();
 
   // ---------- SHA-256 and HMAC (plain code, so the page needs no browser crypto API but random numbers) ----------
@@ -382,7 +398,15 @@ const UC5 = (() => {
     return { csv: out, csvName: `${stem}_pseudonymized.csv`, report, reportText: pyJson(report) + "\n", reportName: `${stem}.report.json` };
   }
 
-  return { VERSION, sha256, hmac, hex, parseKey, newKey, keyId, readCsv, propose, apply, scan, tokenizeCell, shiftCell };
+  // lookup: the code a token column gives each value of a list (one value per line), as the command-line tool's lookup
+  function lookup(keyText, listText) {
+    const { key } = parseKey(keyText);
+    const lines = listText.replace(/^\uFEFF/, "").split(/\r\n|[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]/);
+    const vals = [...new Set(lines.map(l => l.replace(STRIP, "")).filter(v => v !== ""))];
+    return vals.map(v => [v, tokenizeCell(key, v, new Set())]);
+  }
+
+  return { VERSION, sha256, hmac, hex, parseKey, newKey, keyId, readCsv, propose, apply, scan, tokenizeCell, shiftCell, lookup, writeCsv };
 })();
 if (typeof module !== "undefined") module.exports = UC5;
 </script>
@@ -408,6 +432,7 @@ if (typeof module !== "undefined") module.exports = UC5;
     $("s1").classList.add("done");
     say($("keymsg"), "ok", `Key ready (key id ${UC5.keyId(key)}).`);
     open(file ? 4 : 2);
+    $("s5").classList.remove("off");
   }
   $("keyfile").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -416,7 +441,7 @@ if (typeof module !== "undefined") module.exports = UC5;
   };
   $("newkey").onclick = () => {
     if (keyText && !confirm("You already have a key on this page. Make a different one? Codes made with it will not match the old ones.")) return;
-    keyText = null; $("s1").classList.remove("done"); open(1);
+    keyText = null; $("s1").classList.remove("done"); open(1); $("s5").classList.add("off");
     save("pseudonym.uc5key", UC5.newKey(random), "text/plain");
     const p = say($("keymsg"), "ok", "A new key was made and your browser is saving it as pseudonym.uc5key (usually in Downloads).");
     const w = document.createElement("div"); w.className = "warn";
@@ -473,6 +498,25 @@ if (typeof module !== "undefined") module.exports = UC5;
   };
   $("savecsv").onclick = () => save(result.csvName, result.csv, "text/csv");
   $("saverep").onclick = () => save(result.reportName, result.reportText, "application/json");
+  let looked = null;
+  $("valfile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $("vals").value = new TextDecoder("utf-8").decode(await f.arrayBuffer()); e.target.value = "";
+  };
+  $("look").onclick = () => {
+    const tb = $("looktab").tBodies[0]; tb.innerHTML = ""; $("looktab").style.display = "none"; $("savelook").style.display = "none";
+    try {
+      const all = UC5.lookup(keyText, $("vals").value), want = $("find").value.trim();
+      looked = want ? all.filter(r => r[1] === want) : all;
+      if (!all.length) { say($("lookmsg"), "bad", "The list is empty: paste or choose your device list first."); return; }
+      if (want && !looked.length) { say($("lookmsg"), "bad", `${want} is not the code of any value in your list with this key.`); return; }
+      say($("lookmsg"), "ok", (want ? `Found: the code belongs to ${looked[0][0]}.` : `${looked.length} codes made.`)
+        + " This list links codes to your devices: keep it with your key; never upload it.");
+      for (const [v, c] of looked) { const tr = tb.insertRow(); tr.insertCell().textContent = v; const td = tr.insertCell(); td.textContent = c; td.className = "ex"; }
+      $("looktab").style.display = ""; $("savelook").style.display = "";
+    } catch (err) { say($("lookmsg"), "bad", err.message); }
+  };
+  $("savelook").onclick = () => save("device_codes.csv", UC5.writeCsv([["value", "code"], ...looked]), "text/csv");
 })();
 </script>
 </body>
